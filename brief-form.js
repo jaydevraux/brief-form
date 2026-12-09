@@ -1,4 +1,4 @@
-/* BRIEF prompt form v2 for Claude chat. Mounts into #brief-form (optional data-request prefill). */
+/* BRIEF prompt form v2.2 ([square bracket] placeholders, examples by area) for Claude chat. Mounts into #brief-form (optional data-request prefill). */
 (() => {
   const root = document.getElementById('brief-form') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'brief-form' }));
   if (root.dataset.ready) return;
@@ -42,27 +42,34 @@
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
 
   const S = [
-    { k: 'b', t: 'Background', ic: 'user', q: 'Who are you, who will read it, and why?', h: "Claude doesn't know your job or your reader. A line or two changes the whole answer.", ph: "I'm a property manager. It's for residents of {Building}, and some read English as a second language." },
-    { k: 'r', t: 'Request', ic: 'target-arrow', q: 'What do you want Claude to do?', h: 'Start with a verb, and name the one job.', ph: 'Write an email to all residents at {Building} about a planned water shut-off.', chips: [['v', ['Write', 'Draft', 'Summarize', 'Rewrite', 'Compare', 'Explain', 'Plan']]] },
-    { k: 'i', t: 'Inputs', ic: 'file-text', q: 'What should Claude work from?', h: 'Dates, numbers, notes. Anything you leave out, Claude has to guess.', ph: 'The shut-off is on {date}, {start time} to {end time}, to replace a main valve. Office phone: {office phone}.', att: 1 },
+    { k: 'b', t: 'Background', ic: 'user', q: 'Who are you, who will read it, and why?', h: "Claude doesn't know your job or your reader. A line or two changes the whole answer.", ph: "I'm a property manager. It's for residents of [Building], and some read English as a second language." },
+    { k: 'r', t: 'Request', ic: 'target-arrow', q: 'What do you want Claude to do?', h: 'Start with a verb, and name the one job.', ph: 'Write an email to all residents at [Building] about a planned water shut-off.', chips: [['v', ['Write', 'Draft', 'Summarize', 'Rewrite', 'Compare', 'Explain', 'Plan']]] },
+    { k: 'i', t: 'Inputs', ic: 'file-text', q: 'What should Claude work from?', h: 'Dates, numbers, notes. Anything you leave out, Claude has to guess.', ph: 'The shut-off is on [date], [start time] to [end time], to replace a main valve. Office phone: [office phone].', att: 1 },
     { k: 'e', t: 'End result', ic: 'layout-2', q: 'What should the result look like?', h: 'Pick a format, a length and a tone.', ph: 'Anything else? Subject line first, date and time in bold.', small: 1, chips: [['format', ['Email', 'Teams message', 'Bullet points', 'Table', 'One-page summary', 'Step-by-step guide']], ['length', ['Under 150 words', 'Under 300 words', 'One page']], ['tone', ['Friendly', 'Professional', 'Plain language', 'Formal']]] },
-    { k: 'f', t: 'Fine print', ic: 'shield-check', q: 'What are the limits?', h: "And what should Claude do when it isn't sure?", ph: "Anything to avoid? Don't mention the cost of the repair.", small: 1, fine: ['If anything important is missing, ask me before you start', "Don't invent facts, numbers or names", 'List any assumptions at the end'] }
+    { k: 'f', t: 'Fine print', ic: 'shield-check', q: 'What are the limits?', h: "And what should Claude do when it isn't sure?", ph: "Anything to avoid? Don't mention the cost of the repair.", small: 1, fine: ['If anything important is missing, ask me before you start', "Don't invent facts, numbers or names", 'List any assumptions at the end', 'Ask me questions first, one at a time'] }
   ];
   const ERR = { b: 'Add who you are, who will read it and why.', r: 'Say what you want in a few words, starting with a verb.', i: "Add the facts Claude needs, or tick that you'll share a file.", e: 'Pick a format, or describe what you want back.', f: 'Tick at least one rule, or add your own.' };
   const VB = 'write draft summarize summarise rewrite compare explain plan analyze analyse brainstorm check create make list give turn translate review prepare suggest find organize fix proofread edit outline calculate convert help build design reply respond answer tell describe update improve shorten extract sort'.split(' ');
+  const EDIT = ['rewrite', 'edit', 'fix', 'update', 'shorten', 'improve', 'proofread', 'revise'];
   const VAGUE = /\b(something|stuff|things?|some sort of|better|nicer|good one|etc|whatever|asap)\b/i;
   const PII = [
-    [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, 'an email address', '{Email}'],
-    [/(?:\+?1[ .-]?)?\(?\b\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g, 'a phone number', '{Phone}'],
-    [/\b\d{3}[ -]?\d{3}[ -]?\d{3}\b/g, 'a 9-digit number that could be a SIN', '{ID number}'],
-    [/\b(?:unit|suite|apt\.?|apartment)\s*#?\s*\d{1,5}[a-z]?\b/gi, 'a unit number', '{Unit #}'],
-    [/#\s?\d{2,5}\b/g, 'a unit number', '{Unit #}'],
-    [/(?<![$\d,.])\b\d{7,}\b/g, 'a long account number', '{Account #}']
+    [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, 'an email address', '[Email]'],
+    [/(?:\+?1[ .-]?)?\(?\b\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g, 'a phone number', '[Phone]'],
+    [/\b\d{3}[ -]?\d{3}[ -]?\d{3}\b/g, 'a 9-digit number that could be a SIN', '[ID number]'],
+    [/\b(?:unit|suite|apt\.?|apartment)\s*#?\s*\d{1,5}[a-z]?\b/gi, 'a unit number', '[Unit #]'],
+    [/#\s?\d{2,5}\b/g, 'a unit number', '[Unit #]'],
+    [/(?<![$\d,.])\b\d{7,}\b/g, 'a long account number', '[Account #]']
   ];
-  const EX = { b: "I'm a property manager. It's for all residents at {Building}, and some read English as a second language, so the wording needs to be simple.", r: 'Write an email to all residents at {Building} about a planned water shut-off.', i: 'The shut-off is on {date}, from {start time} to {end time}, so the plumber can replace a main valve. Office phone: {office phone}.', e: 'Start with a subject line. Put the date and time in bold. Tell residents to fill a jug of water and hold off on laundry.', f: "Don't mention the cost of the repair.", att: false, fine: [true, true, false], sel: { format: 'Email', length: 'Under 150 words', tone: 'Friendly' } };
+  const EXS = {
+    ops: { label: 'Operations', b: "I'm a property manager. It's for all residents at [Building], and some read English as a second language, so the wording needs to be simple.", r: 'Write an email to all residents at [Building] about a planned water shut-off.', i: 'The shut-off is on [date], from [start time] to [end time], so the plumber can replace a main valve. Office phone: [office phone].', e: 'Start with a subject line. Put the date and time in bold. Tell residents to fill a jug of water and hold off on laundry.', f: "Don't mention the cost of the repair.", att: false, fine: [true, true, false, false], sel: { format: 'Email', length: 'Under 150 words', tone: 'Friendly' } },
+    leasing: { label: 'Leasing', b: "I'm a leasing coordinator. It's for residents at [Building] whose leases end in [month], and some read English as a second language, so keep it simple.", r: 'Write a lease renewal reminder email to residents at [Building].', i: 'Leases end on [date]. Renewal offers go out by [date], and residents should reply by [deadline]. Leasing office: [office phone], open [office hours].', e: 'Start with a subject line. Put the reply deadline in bold. End with how to book a renewal appointment.', f: "Don't mention rent amounts or increases.", att: false, fine: [true, true, false, false], sel: { format: 'Email', length: 'Under 150 words', tone: 'Friendly' } },
+    accounting: { label: 'Accounting', b: "I'm an accountant. It's for the property manager and my VP, who need to know why [Property Code] went over budget before the month-end review.", r: 'Explain why utilities came in over budget for [Property Code] in [month].', i: 'Budget: [Amount]. Actual: [Amount]. Gas was [Amount] over after a cold snap. Water was [Amount] over because of a leak that was fixed on [date].', e: 'Split it by utility, largest first. End with one line on what we are doing about it.', f: 'Use only the numbers I gave you.', att: false, fine: [true, true, false, false], sel: { format: 'Bullet points', length: 'Under 150 words', tone: 'Professional' } },
+    construction: { label: 'Construction', b: "I'm a project coordinator in Construction. It's for my director, who needs to choose a roofing contractor for [Building] next week.", r: 'Compare three roofing quotes for [Building] so my director can choose one.', i: 'Focus on total cost, start date, warranty length and anything each quote leaves out.', att: true, e: 'One row per contractor, using [Contractor Name] placeholders. Then three lines on the trade-offs. Do not recommend one.', f: 'Flag anything that looks missing or unclear in a quote.', fine: [true, true, false, true], sel: { format: 'Table', length: 'One page', tone: 'Professional' } },
+    hr: { label: 'HR', b: "I work in HR. It's for job seekers in [City], and the hiring manager will review it before it's posted.", r: 'Draft a job posting for a maintenance technician at [Building].', i: 'Full time, [hours]. Needs [certification] and 2+ years of building maintenance. Pay range: [Amount] to [Amount]. Apply by [date].', e: 'A short intro, duties and requirements as bullet points, then how to apply.', f: "Use inclusive wording, and don't add requirements I didn't list.", att: false, fine: [true, true, false, false], sel: { format: '', length: 'Under 300 words', tone: 'Professional' } }
+  };
 
-  const st = { b: '', r: root.dataset.request || '', i: '', e: '', f: '', att: false, fine: [false, false, false], sel: { format: '', length: '', tone: '' }, pv: false };
-  let cur = 0, sent = false, tried = false;
+  const st = { b: '', r: root.dataset.request || '', i: '', e: '', f: '', att: false, fine: [false, false, false, false], sel: { format: '', length: '', tone: '' }, pv: false };
+  let cur = 0, sent = false, tried = false, exOpen = false;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const w = s => (s.trim().match(/\S+/g) || []).length;
   const val = k => st[k].trim();
@@ -83,6 +90,7 @@
       if (!r) return [0, 'Say the one job you want done, starting with a verb.'];
       if (!VB.includes(first)) return [0, 'Start with a verb, like "Write" or "Summarize". It makes the job clear.'];
       if (vg) return [0, '"' + vg[0] + '" is vague. Say exactly what you mean.'];
+      if (EDIT.includes(first) && !/\b(only|keep|leave|rest|part|section|paragraph|line|sentence|intro|opening|ending|subject|title|heading|table|tone|wording)\b/i.test(r)) return [0, 'Say which part to change, and that the rest stays as it is.'];
       if (w(r) < 6) return [0, 'Add what it is about, and who or what it covers.'];
       if (w(r) > 45) return [0, 'Keep this to the one job. Details go in the next step.'];
       return [1, 'Clear request.'];
@@ -91,18 +99,20 @@
       if (st.att && !i) return [1, 'Share the file or paste the material right after you send.'];
       if (!i) return [0, 'Add the facts Claude needs. Use placeholders for names and unit numbers.'];
       if (!st.att && /\b(attach|attached|attachment|file|spreadsheet|excel|pdf|document|below)\b/i.test(i)) return [0, "Sounds like you'll share a file. Tick the box so Claude waits for it."];
-      if (!/\d|\{/.test(i) && w(i) < 12) return [0, 'Add specifics: dates, times, amounts or counts.'];
+      if (!/\d|[[{]/.test(i) && w(i) < 12) return [0, 'Add specifics: dates, times, amounts or counts.'];
       return [1, 'Specific facts mean less guessing.'];
     }
     if (k === 'e') {
       if (!s.format && w(e) < 4) return [0, 'Pick a format, so Claude knows what shape to give it.'];
       if (!s.length && !/\b(words?|page|pages|lines?|sentences?|short|brief|paragraphs?|bullets?)\b/i.test(e)) return [0, 'Add a length. Without one, answers tend to run long.'];
       if (!s.tone && /Email|Teams/.test(s.format) && !/\b(tone|friendly|formal|warm|firm|professional|casual|polite)\b/i.test(e)) return [0, 'Pick a tone. It matters for messages people will read.'];
+      if (/Table|Bullet points|One-page summary/.test(s.format) && !/\b(by|per|each|split|broken|break|group|grouped|sections?|parts?)\b/i.test(e)) return [1, 'Claude knows what done looks like. Want it in parts? Ask for it split up, like costs by property.'];
       return [1, 'Claude knows what done looks like.'];
     }
     if (!st.fine.some(Boolean) && !val('f')) return [0, 'Tick "ask me before you start". It stops Claude guessing.'];
     if (!st.fine[0]) return [0, 'Consider "ask me before you start". It stops Claude filling gaps with guesses.'];
     if (!st.fine[1] && /\d/.test(i + r)) return [0, "Your prompt has numbers. Tick \"Don't invent facts, numbers or names\"."];
+    if (!st.fine[3] && (st.att || /^(plan|build|create|design|analy[sz]e|compare|prepare|outline)\b/i.test(r))) return [1, 'Clear limits. For a bigger job, tick "Ask me questions first".'];
     return [1, 'Clear limits.'];
   }
 
@@ -133,14 +143,17 @@
     (s.fine || []).forEach((f, j) => { h += '<label class="bq-ck"><input type="checkbox" data-f="' + j + '"> ' + esc(f) + '</label>'; });
     h += '<textarea id="bq-t" aria-label="' + s.t + '" placeholder="' + esc(s.ph) + '"' + (s.small ? ' style="min-height:56px"' : '') + '></textarea>';
     if (s.att) h += '<label class="bq-ck"><input type="checkbox" id="bq-att"> I\'ll share a file or paste the material next</label>';
-    h += '<div class="bq-tip" id="bq-tip"></div><p class="bq-err" id="bq-err"></p></div>';
+    h += '<div class="bq-tip" id="bq-tip"></div><p class="bq-err" id="bq-err"></p>';
+    if (cur === 0 && exOpen) h += '<div class="bq-chips" style="margin:12px 0 0"><em>Example</em>' + Object.keys(EXS).map(k => '<button type="button" class="bq-chip" data-ex="' + k + '">' + EXS[k].label + '</button>').join('') + '</div>';
+    h += '</div>';
     h += '<div class="bq-nav"><button type="button" data-go="' + (cur - 1) + '"' + (cur ? '' : ' style="visibility:hidden"') + '><i class="ti ti-arrow-left" aria-hidden="true"></i> Back</button>' + (cur === 0 ? '<button type="button" class="bq-link" id="bq-ex">See a filled-in example</button>' : '<span></span>') + '<button type="button" class="bq-pri" id="bq-next">' + (cur < 4 ? 'Next' : 'Review prompt') + ' <i class="ti ti-arrow-right" aria-hidden="true"></i></button></div>';
     return h;
   }
 
   function reviewHTML() {
-    return '<div class="bq-card"><div class="bq-h"><i class="ti ti-eye" aria-hidden="true"></i><p>Review your prompt</p></div><p class="bq-help">This is exactly what Claude will get. Select a letter above to change any part.</p><div class="bq-pre" id="bq-pre"></div><div class="bq-warn" id="bq-warn"></div><label class="bq-ck"><input type="checkbox" id="bq-pv"> No real tenant, resident or employee details. I\'ve used placeholders like {Unit #}.</label><p class="bq-err" id="bq-err"></p></div>' +
-      '<div class="bq-nav"><button type="button" data-go="4"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back</button><span></span>' + (sent ? '<span class="bq-sent"><i class="ti ti-check" aria-hidden="true"></i> Sent to the chat</span>' : '<button type="button" class="bq-pri" id="bq-send">Send to Claude ↗</button>') + '</div>';
+    return '<div class="bq-card"><div class="bq-h"><i class="ti ti-eye" aria-hidden="true"></i><p>Review your prompt</p></div><p class="bq-help">This is exactly what Claude will get. Select a letter above to change any part.</p><div class="bq-pre" id="bq-pre"></div><div class="bq-warn" id="bq-warn"></div><label class="bq-ck"><input type="checkbox" id="bq-pv"> No real tenant, resident or employee details. I\'ve used placeholders like [Unit #].</label><p class="bq-err" id="bq-err"></p></div>' +
+      '<div class="bq-nav"><button type="button" data-go="4"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back</button><span></span>' + (sent ? '<span class="bq-sent"><i class="ti ti-check" aria-hidden="true"></i> Sent to the chat</span>' : '<button type="button" class="bq-pri" id="bq-send">Send to Claude ↗</button>') + '</div>' +
+      (sent ? '<div class="bq-tip good"><i class="ti ti-bulb" aria-hidden="true"></i><span>Next time, try writing the prompt yourself and say "check my prompt". Claude will score it out of 5.</span></div>' : '');
   }
 
   function paintTip() {
@@ -204,6 +217,8 @@
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && cur < 5) { e.preventDefault(); next(); } });
 
   root.addEventListener('click', e => {
+    const x = e.target.closest('[data-ex]');
+    if (x) { const ex = JSON.parse(JSON.stringify(EXS[x.dataset.ex])); delete ex.label; Object.assign(st, ex, { pv: false }); exOpen = false; go(5); return; }
     const c = e.target.closest('.bq-chip'), g = e.target.closest('[data-go]');
     if (c) {
       const grp = c.closest('[data-g]').dataset.g;
@@ -220,7 +235,7 @@
     if (g) { go(+g.dataset.go); return; }
     const id = e.target.closest('button')?.id;
     if (id === 'bq-next') next();
-    else if (id === 'bq-ex') { Object.assign(st, JSON.parse(JSON.stringify(EX)), { pv: false }); go(5); }
+    else if (id === 'bq-ex') { exOpen = !exOpen; render(); }
     else if (id === 'bq-fix') { 'brief'.split('').forEach(k => PII.forEach(p => { p[0].lastIndex = 0; st[k] = st[k].replace(p[0], p[2]); })); paintReview(); }
     else if (id === 'bq-send') {
       tried = true;
