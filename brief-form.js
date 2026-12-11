@@ -1,4 +1,4 @@
-/* BRIEF prompt form v2.2 ([square bracket] placeholders, examples by area) for Claude chat. Mounts into #brief-form (optional data-request prefill). */
+/* BRIEF prompt form v2.3 (prefilled role, Plan + step 1, examples by area) for Claude chat. Mounts into #brief-form (optional data-request prefill). */
 (() => {
   const root = document.getElementById('brief-form') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'brief-form' }));
   if (root.dataset.ready) return;
@@ -45,12 +45,15 @@
     { k: 'b', t: 'Background', ic: 'user', q: 'Who are you, who will read it, and why?', h: "Claude doesn't know your job or your reader. A line or two changes the whole answer.", ph: "I'm a property manager. It's for residents of [Building], and some read English as a second language." },
     { k: 'r', t: 'Request', ic: 'target-arrow', q: 'What do you want Claude to do?', h: 'Start with a verb, and name the one job.', ph: 'Write an email to all residents at [Building] about a planned water shut-off.', chips: [['v', ['Write', 'Draft', 'Summarize', 'Rewrite', 'Compare', 'Explain', 'Plan']]] },
     { k: 'i', t: 'Inputs', ic: 'file-text', q: 'What should Claude work from?', h: 'Dates, numbers, notes. Anything you leave out, Claude has to guess.', ph: 'The shut-off is on [date], [start time] to [end time], to replace a main valve. Office phone: [office phone].', att: 1 },
-    { k: 'e', t: 'End result', ic: 'layout-2', q: 'What should the result look like?', h: 'Pick a format, a length and a tone.', ph: 'Anything else? Subject line first, date and time in bold.', small: 1, chips: [['format', ['Email', 'Teams message', 'Bullet points', 'Table', 'One-page summary', 'Step-by-step guide']], ['length', ['Under 150 words', 'Under 300 words', 'One page']], ['tone', ['Friendly', 'Professional', 'Plain language', 'Formal']]] },
+    { k: 'e', t: 'End result', ic: 'layout-2', q: 'What should the result look like?', h: 'Pick a format, a length and a tone.', ph: 'Anything else? Subject line first, date and time in bold.', small: 1, chips: [['format', ['Email', 'Teams message', 'Bullet points', 'Table', 'One-page summary', 'Step-by-step guide', 'Plan + step 1']], ['length', ['Under 150 words', 'Under 300 words', 'One page']], ['tone', ['Friendly', 'Professional', 'Plain language', 'Formal']]] },
     { k: 'f', t: 'Fine print', ic: 'shield-check', q: 'What are the limits?', h: "And what should Claude do when it isn't sure?", ph: "Anything to avoid? Don't mention the cost of the repair.", small: 1, fine: ['If anything important is missing, ask me before you start', "Don't invent facts, numbers or names", 'List any assumptions at the end', 'Ask me questions first, one at a time'] }
   ];
   const ERR = { b: 'Add who you are, who will read it and why.', r: 'Say what you want in a few words, starting with a verb.', i: "Add the facts Claude needs, or tick that you'll share a file.", e: 'Pick a format, or describe what you want back.', f: 'Tick at least one rule, or add your own.' };
   const VB = 'write draft summarize summarise rewrite compare explain plan analyze analyse brainstorm check create make list give turn translate review prepare suggest find organize fix proofread edit outline calculate convert help build design reply respond answer tell describe update improve shorten extract sort'.split(' ');
   const EDIT = ['rewrite', 'edit', 'fix', 'update', 'shorten', 'improve', 'proofread', 'revise'];
+  const MULTI = new RegExp('\\b(and then|after that|as well as|also)\\b|,\\s*then\\b|;|\\b(and|then)\\s+(' + VB.join('|') + ')\\b', 'i');
+  const PLAN = 'Plan + step 1';
+  const PRE = (root.dataset.background || '').trim();
   const VAGUE = /\b(something|stuff|things?|some sort of|better|nicer|good one|etc|whatever|asap)\b/i;
   const PII = [
     [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, 'an email address', '[Email]'],
@@ -68,7 +71,7 @@
     hr: { label: 'HR', b: "I work in HR. It's for job seekers in [City], and the hiring manager will review it before it's posted.", r: 'Draft a job posting for a maintenance technician at [Building].', i: 'Full time, [hours]. Needs [certification] and 2+ years of building maintenance. Pay range: [Amount] to [Amount]. Apply by [date].', e: 'A short intro, duties and requirements as bullet points, then how to apply.', f: "Use inclusive wording, and don't add requirements I didn't list.", att: false, fine: [true, true, false, false], sel: { format: '', length: 'Under 300 words', tone: 'Professional' } }
   };
 
-  const st = { b: '', r: root.dataset.request || '', i: '', e: '', f: '', att: false, fine: [false, false, false, false], sel: { format: '', length: '', tone: '' }, pv: false };
+  const st = { b: PRE ? PRE + ' ' : '', r: root.dataset.request || '', i: '', e: '', f: '', att: false, fine: [false, false, false, false], sel: { format: '', length: '', tone: '' }, pv: false };
   let cur = 0, sent = false, tried = false, exOpen = false;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const w = s => (s.trim().match(/\S+/g) || []).length;
@@ -78,11 +81,12 @@
 
   function tip(k) {
     const b = val('b'), r = val('r'), i = val('i'), e = val('e'), s = st.sel;
+    const bx = PRE && b.startsWith(PRE) ? b.slice(PRE.length) : b;
     if (k === 'b') {
       if (!b) return [0, 'Start with your role, then who will read it.'];
       if (!/\b(i'm|i am|my role|as an?|as the|i work|i manage|i lead)\b/i.test(b)) return [0, 'Add your role, like "I\'m a property manager".'];
-      if (!/\b(for|reads?|readers?|audience|residents?|tenants?|team|staff|manager|board|owners?|investors?|clients?|vendors?|contractors?|me|myself|leadership|executives?|colleagues?)\b/i.test(b)) return [0, 'Say who will read it: residents, your manager, the board?'];
-      if (!/\b(so|because|need|needs|help|before|ahead|after|since|want)\b/i.test(b)) return [0, 'Add why you need it, so Claude knows what matters most.'];
+      if (!/\b(for|reads?|readers?|audience|residents?|tenants?|team|staff|manager|board|owners?|investors?|clients?|vendors?|contractors?|me|myself|leadership|executives?|colleagues?)\b/i.test(bx)) return [0, 'Say who will read it: residents, your manager, the board?'];
+      if (!/\b(so|because|need|needs|help|before|ahead|after|since|want)\b/i.test(bx)) return [0, 'Add why you need it, so Claude knows what matters most.'];
       return [1, "Claude knows who it's for and why."];
     }
     if (k === 'r') {
@@ -91,6 +95,7 @@
       if (!VB.includes(first)) return [0, 'Start with a verb, like "Write" or "Summarize". It makes the job clear.'];
       if (vg) return [0, '"' + vg[0] + '" is vague. Say exactly what you mean.'];
       if (EDIT.includes(first) && !/\b(only|keep|leave|rest|part|section|paragraph|line|sentence|intro|opening|ending|subject|title|heading|table|tone|wording)\b/i.test(r)) return [0, 'Say which part to change, and that the rest stays as it is.'];
+      if (MULTI.test(r) && s.format !== PLAN) return [0, 'Sounds like more than one job. Pick "' + PLAN + '" under End result, or send one job at a time.'];
       if (w(r) < 6) return [0, 'Add what it is about, and who or what it covers.'];
       if (w(r) > 45) return [0, 'Keep this to the one job. Details go in the next step.'];
       return [1, 'Clear request.'];
@@ -104,6 +109,7 @@
     }
     if (k === 'e') {
       if (!s.format && w(e) < 4) return [0, 'Pick a format, so Claude knows what shape to give it.'];
+      if (s.format === PLAN) return [1, 'Claude will list all the steps first, then help with step 1.'];
       if (!s.length && !/\b(words?|page|pages|lines?|sentences?|short|brief|paragraphs?|bullets?)\b/i.test(e)) return [0, 'Add a length. Without one, answers tend to run long.'];
       if (!s.tone && /Email|Teams/.test(s.format) && !/\b(tone|friendly|formal|warm|firm|professional|casual|polite)\b/i.test(e)) return [0, 'Pick a tone. It matters for messages people will read.'];
       if (/Table|Bullet points|One-page summary/.test(s.format) && !/\b(by|per|each|split|broken|break|group|grouped|sections?|parts?)\b/i.test(e)) return [1, 'Claude knows what done looks like. Want it in parts? Ask for it split up, like costs by property.'];
@@ -119,7 +125,7 @@
   function text() {
     const fine = S[4].fine.filter((_, j) => st.fine[j]).map(f => '- ' + f + '.');
     val('f').split('\n').map(x => x.trim().replace(/^[-•*]\s*/, '')).filter(Boolean).forEach(x => fine.push('- ' + x));
-    const s = st.sel, look = [s.format && 'Format: ' + low(s.format) + '.', s.length && 'Length: ' + low(s.length) + '.', s.tone && 'Tone: ' + low(s.tone) + '.'].filter(Boolean).join(' ');
+    const s = st.sel, look = [s.format === PLAN ? 'Format: a checklist of all the steps first, then help with step 1 only. Wait for me before you move on to the next step.' : s.format && 'Format: ' + low(s.format) + '.', s.length && 'Length: ' + low(s.length) + '.', s.tone && 'Tone: ' + low(s.tone) + '.'].filter(Boolean).join(' ');
     const inp = [val('i'), st.att && "I'll share the file or paste the material next. Wait for it before you start."].filter(Boolean).join('\n');
     return [val('r'), 'BACKGROUND\n' + val('b'), 'WHAT TO WORK FROM\n' + inp, 'WHAT I WANT BACK\n' + [look, val('e')].filter(Boolean).join('\n'), 'FINE PRINT\n' + fine.join('\n')].join('\n\n');
   }
@@ -138,7 +144,7 @@
   };
 
   function stepHTML(s) {
-    let h = '<div class="bq-card"><div class="bq-h"><i class="ti ti-' + s.ic + '" aria-hidden="true"></i><p>' + s.q + '</p></div><p class="bq-help">' + esc(s.h) + '</p>';
+    let h = '<div class="bq-card"><div class="bq-h"><i class="ti ti-' + s.ic + '" aria-hidden="true"></i><p>' + s.q + '</p></div><p class="bq-help">' + esc(s.k === 'b' && PRE ? 'Your role is filled in from what Claude knows about you. Edit it if needed, then add who will read it and why.' : s.h) + '</p>';
     (s.chips || []).forEach(([g, list]) => { h += '<div class="bq-chips" data-g="' + g + '">' + (g === 'v' ? '' : '<em>' + g[0].toUpperCase() + g.slice(1) + '</em>') + list.map(l => '<button type="button" class="bq-chip" data-v="' + l + '">' + l + '</button>').join('') + '</div>'; });
     (s.fine || []).forEach((f, j) => { h += '<label class="bq-ck"><input type="checkbox" data-f="' + j + '"> ' + esc(f) + '</label>'; });
     h += '<textarea id="bq-t" aria-label="' + s.t + '" placeholder="' + esc(s.ph) + '"' + (s.small ? ' style="min-height:56px"' : '') + '></textarea>';
